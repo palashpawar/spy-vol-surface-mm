@@ -30,7 +30,9 @@ sys.path.insert(0, str(ROOT / "src"))
 from vsmm.data.cboe import load_chain_json          # noqa: E402
 from vsmm.data.rates import load_treasury_curve     # noqa: E402
 from vsmm.surface.prep import call_put_iv_consistency, prepare_iv_table  # noqa: E402
+from vsmm.signal.relative_value import compute_signal, diagnose_signal  # noqa: E402
 from vsmm.surface.svi import fit_svi_surface        # noqa: E402
+from vsmm.viz.signal_plots import plot_edge_funnel, plot_residual_decomposition  # noqa: E402
 from vsmm.viz.surface_plots import (                # noqa: E402
     plot_call_put_consistency,
     plot_fit_residuals,
@@ -82,6 +84,17 @@ def main(raw_path: Path = DEFAULT_RAW) -> None:
         ("05_residuals", plot_fit_residuals(table, fits)),
     ]:
         fig.savefig(FIGDIR / f"{name}.png", dpi=144, bbox_inches="tight")
+
+    signal = _timed("compute_signal", compute_signal, table, fits)
+    sdiag = diagnose_signal(signal)
+    signal.to_parquet(PROCESSED / f"signal_{AS_OF}.parquet")
+    print(f"  {sdiag}")
+    print(f"  local (model) share of residual variance: "
+          f"{signal['local_bias'].var() / signal['residual_vol'].var():.1%}")
+    plot_residual_decomposition(signal).savefig(
+        FIGDIR / "07_residual_decomposition.png", dpi=144, bbox_inches="tight")
+    plot_edge_funnel(sdiag).savefig(
+        FIGDIR / "08_edge_funnel.png", dpi=144, bbox_inches="tight")
 
     consistency = _timed("call_put_consistency", call_put_iv_consistency, snapshot, curve)
     consistency.to_parquet(PROCESSED / "call_put_consistency.parquet")

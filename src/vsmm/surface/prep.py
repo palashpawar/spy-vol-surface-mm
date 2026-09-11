@@ -302,6 +302,12 @@ def prepare_iv_table(
                 "theta": greeks.theta,
                 "volume": g["volume"].to_numpy(float),
                 "open_interest": g["open_interest"].to_numpy(float),
+                # Quoted depth.  Carried through because the market-making
+                # simulator calibrates fill sizes and queue position to it
+                # rather than inventing them; see vsmm.data.cboe on why this
+                # feed was chosen.
+                "bid_size": g["bid_size"].to_numpy(float),
+                "ask_size": g["ask_size"].to_numpy(float),
                 "cboe_iv": g["cboe_iv"].to_numpy(float),
                 "weight": 1.0 / np.maximum(iv_spread, 1e-3) ** 2,
             })[ok].reset_index(drop=True)
