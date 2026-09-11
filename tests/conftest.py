@@ -39,3 +39,27 @@ def curve():
     tenors = np.array([1 / 12, 1.5 / 12, 2 / 12, 0.25, 4 / 12, 0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 20.0, 30.0])
     cmt = np.array([3.91, 3.93, 4.01, 4.00, 4.11, 4.07, 4.28, 4.56, 4.63, 4.75, 4.84, 4.95, 5.39, 5.37])
     return RateCurve(tenors, _bey_to_continuous(cmt), pd.Timestamp("2026-09-10").date(), "treasury_cmt_fixture")
+
+
+@pytest.fixture(scope="session")
+def iv_table(snapshot, curve):
+    """The prepared IV table for the fixture chain.
+
+    Session-scoped because preparing it inverts every quote twice over and
+    runs a binomial tree per contract for the early-exercise correction; doing
+    that once per test would dominate the suite's runtime.  Tests must treat
+    it as READ-ONLY.
+    """
+    from vsmm.surface.prep import prepare_iv_table
+
+    table, _ = prepare_iv_table(snapshot, curve)
+    return table
+
+
+@pytest.fixture(scope="session")
+def iv_diagnostics(snapshot, curve):
+    """The diagnostics half of the same call, for the filter-accounting tests."""
+    from vsmm.surface.prep import prepare_iv_table
+
+    _, diag = prepare_iv_table(snapshot, curve)
+    return diag
