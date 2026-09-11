@@ -10,10 +10,14 @@ most of the findings are negative.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e .
-python scripts/build_figures.py        # rebuilds everything from data/raw
-streamlit run dashboard/app.py         # interactive
 pytest -q                              # 188 tests
+python scripts/build_figures.py        # ~2 min: every figure and parquet
+streamlit run dashboard/app.py         # interactive
 ```
+
+Everything reproduces from a fresh clone. The snapshot the whole project is
+calibrated to is committed (776K gzipped), so the numbers below are not claims
+you have to take on trust — rerun the script and check them.
 
 ## What it does
 
@@ -151,7 +155,7 @@ tests/             188 tests; fixtures are a real trimmed snapshot, never the ne
 scripts/           build_figures.py rebuilds every figure and parquet from data/raw
 dashboard/         streamlit app
 reports/figures/   11 figures (gitignored; regenerate with the script)
-data/raw/          the snapshot everything is calibrated to
+data/raw/          the committed snapshot everything is calibrated to
 ```
 
 Module docstrings carry the reasoning. Commit messages carry the findings with

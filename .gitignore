@@ -4,6 +4,11 @@ __pycache__/
 data/raw/*
 data/processed/*
 !data/raw/.gitkeep
+# The snapshot every number in this project is calibrated to.  Committed, at
+# 776K gzipped, so that scripts/build_figures.py reproduces the figures for
+# anyone who clones -- without it the repository documents results nobody else
+# can regenerate.
+!data/raw/cboe_spy_*.json.gz
 !data/processed/.gitkeep
 .DS_Store
 reports/figures/*.png
@@ -11,3 +16,6 @@ reports/figures/*.png
 
 # streamlit
 .streamlit/secrets.toml
+
+# local agent/editor scaffolding, not part of the project
+.claude/
