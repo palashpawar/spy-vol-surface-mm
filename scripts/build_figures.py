@@ -30,7 +30,13 @@ sys.path.insert(0, str(ROOT / "src"))
 from vsmm.data.cboe import load_chain_json          # noqa: E402
 from vsmm.data.rates import load_treasury_curve     # noqa: E402
 from vsmm.surface.prep import call_put_iv_consistency, prepare_iv_table  # noqa: E402
+from vsmm.mm.simulator import adverse_selection_breakeven, simulate_session  # noqa: E402
 from vsmm.signal.relative_value import compute_signal, diagnose_signal  # noqa: E402
+from vsmm.viz.mm_plots import (                    # noqa: E402
+    plot_adverse_selection,
+    plot_inventory_path,
+    plot_pnl_attribution,
+)
 from vsmm.surface.svi import fit_svi_surface        # noqa: E402
 from vsmm.viz.signal_plots import plot_edge_funnel, plot_residual_decomposition  # noqa: E402
 from vsmm.viz.surface_plots import (                # noqa: E402
@@ -95,6 +101,22 @@ def main(raw_path: Path = DEFAULT_RAW) -> None:
         FIGDIR / "07_residual_decomposition.png", dpi=144, bbox_inches="tight")
     plot_edge_funnel(sdiag).savefig(
         FIGDIR / "08_edge_funnel.png", dpi=144, bbox_inches="tight")
+
+    session = _timed("simulate_session", simulate_session, table, fits)
+    print(f"  {session!r}")
+    plot_pnl_attribution(session.attribution).savefig(
+        FIGDIR / "09_pnl_attribution.png", dpi=144, bbox_inches="tight")
+    plot_inventory_path(session.path).savefig(
+        FIGDIR / "10_inventory.png", dpi=144, bbox_inches="tight")
+
+    sweep = _timed("adverse_selection_sweep", adverse_selection_breakeven,
+                   table, fits, n_paths=12)
+    sweep.to_parquet(PROCESSED / "adverse_selection_sweep.parquet")
+    show = sweep[["informed_fraction", "total_pnl", "cost_vs_no_information",
+                  "cost_se", "markout_per_contract"]]
+    print(show.to_string(index=False, float_format=lambda v: f"{v:,.2f}"))
+    plot_adverse_selection(sweep).savefig(
+        FIGDIR / "11_adverse_selection.png", dpi=144, bbox_inches="tight")
 
     consistency = _timed("call_put_consistency", call_put_iv_consistency, snapshot, curve)
     consistency.to_parquet(PROCESSED / "call_put_consistency.parquet")
