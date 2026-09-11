@@ -1,0 +1,13 @@
+# The charts are drawn on a light surface by vsmm.viz.style, so the page is
+# pinned to light as well.  Left on "auto" the app follows the viewer's OS
+# setting and renders light chart cards on a dark page -- the figures do not
+# adapt, so the theme has to.
+[theme]
+base = "light"
+backgroundColor = "#fcfcfb"
+secondaryBackgroundColor = "#f2f1ec"
+textColor = "#0b0b0b"
+primaryColor = "#2f6fb2"
+
+[server]
+headless = true

@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 from matplotlib import pyplot as plt
 
-from .style import AXIS, BLUE, GOOD, GRID, INK, INK_MUTED, INK_SECONDARY, RED, apply_style
+from .style import AXIS, BLUE, GRID, INK, INK_SECONDARY, RED, apply_style
 from .surface_plots import _subtitle
 
 __all__ = ["plot_pnl_attribution", "plot_adverse_selection", "plot_inventory_path"]
@@ -35,9 +35,14 @@ def plot_pnl_attribution(attribution, ax=None):
     ]
     fig, ax = (ax.figure, ax) if ax is not None else plt.subplots(figsize=(7.6, 4.0))
 
+    # Blue for gains, red for losses -- the same diverging pair this style
+    # uses for every other signed quantity, rather than the reflexive
+    # green/red of a P&L report.  The house rule exists partly so the sign
+    # survives red-green colour blindness, and a waterfall is exactly the
+    # chart where losing the sign loses everything.
     running = 0.0
     for i, (label, value) in enumerate(steps):
-        color = GOOD if value >= 0 else RED
+        color = BLUE if value >= 0 else RED
         ax.bar(i, value, bottom=running, color=color, width=0.62, zorder=3)
         if i < len(steps) - 1:
             ax.plot([i + 0.31, i + 0.69], [running + value] * 2, color=GRID, lw=0.9, zorder=2)
