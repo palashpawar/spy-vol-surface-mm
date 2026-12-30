@@ -9,23 +9,25 @@ survives being checked. Most of the work here is throwing things away, and
 most of the findings are negative.
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e ".[dev]"
-pytest -q                              # 190 tests
+python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"
+pytest -q                              # 205 tests
 python scripts/build_figures.py        # ~2 min: every figure and parquet
+python scripts/price_note.py           # ~1 min: the structured note
 streamlit run dashboard/app.py         # interactive
 ```
 
 Everything reproduces from a fresh clone, with no network after the install. The
-option quotes (776K gzipped) and the Treasury yields are committed, so the numbers below are not claims
-you have to take on trust — rerun the script and check them.
+option quotes (776K gzipped) and the Treasury yields are committed, so the
+numbers below are not claims you have to take on trust — rerun the script and
+check them.
 
 ## What it does
 
 | Layer | What it produces |
 |---|---|
-| `vsmm.pricing` | Black-76/BSM with Greeks, CRR and Leisen-Reimer trees, Monte Carlo with control variates, a safeguarded-Newton IV solver |
+| `vsmm.pricing` | Black-76/BSM with Greeks, CRR and Leisen-Reimer trees, Monte Carlo with control variates, a safeguarded-Newton IV solver, an autocallable note by simulation and PDE |
 | `vsmm.data` | CBOE delayed-quote loader, Treasury CMT curve, explicit day-count conventions |
-| `vsmm.surface` | Forward extraction from put-call parity, quote filtering, an SVI fit constrained against arbitrage |
+| `vsmm.surface` | Forward extraction from put-call parity, quote filtering, an SVI fit constrained against arbitrage, local volatility |
 | `vsmm.signal` | Rich/cheap scoring, and the case against believing it |
 | `vsmm.mm` | Quoting, inventory, order flow, delta hedging, P&L attribution |
 | `vsmm.viz` | The charts in `reports/figures` |
@@ -59,12 +61,59 @@ That sequence is the argument. There is no edge in predicting where the
 surface should sit, so the money is in being paid to provide liquidity around
 it.
 
+## Pricing a structured note
+
+A two-year autocallable on SPY. Each quarter it pays a coupon if SPY is at or
+above 70% of its starting level, and repays early at face value if SPY is at or
+above 100%. If it lasts two years and SPY finishes below 70%, the holder takes
+SPY's full loss.
+
+| Volatility used | Coupon that makes it worth face value |
+|---|---|
+| One flat vol, at the starting level (18.9%) | 6.9% a year |
+| **Local vol, from the smiles at 16 expiries** | **about 10% a year** |
+| One flat vol, at the 70% barrier (26.6%) | 11.4% a year |
+
+Nothing tells you beforehand which single vol to use: the early repayment
+depends on vol near 100% and the loss depends on vol near 70%. Local vol uses
+both.
+
+How it was checked:
+
+- Local vol gives back the fitted smile within 0.14 vol points at the 14 expiries
+  from three months out, strikes 70% to 120% of the forward. Against the 1,506 real
+  quotes there, the median miss is 0.05 and the worst is 0.28.
+- At a 2% quarterly coupon, the PDE gives $990.31 per $1,000 and 200,000
+  simulated paths give $990.08 ± 0.28.
+- The two methods share a payoff, so agreeing is not proof. With flat vol and two
+  dates the note has an exact answer, and both match it.
+
+What it is not:
+
+- The coupon is a model value, not an offer. It leaves out the issuer's credit
+  risk and every fee.
+- Moving the discount rate alone by 25 bp moves the coupon by 0.27, and
+  Treasuries are only a stand-in for a funding rate. How far a different model
+  would move it is not measured here.
+- Only 16 of the 32 expiries are used. One listed within 11 days of the one before is
+  skipped, because the slope between two noisy fits that close means little. All
+  the skipped ones are under three months, and options that short are repriced
+  badly: up to 3.2 vol points off within 5% of the forward. The note first pays at
+  three months, and using every expiry moves its coupon by 0.03.
+- Beyond the quoted strikes local vol is held flat past six standard deviations.
+  Stopping at four or eight moves the coupon by 0.01 or less.
+- Barriers are checked on the quarterly dates only.
+- Local vol matches today's smile and implies future smiles that are flatter than
+  markets usually show. A desk would compare it with stochastic volatility.
+
 ## What is real and what is assumed
 
 This matters more than any result above, so it is stated in one place.
 
-Everything through the surface layer is **measured** from a real snapshot
-(SPY, 2026-09-10, post-close). The relative-value stage is measured too.
+Everything through the fitted surface is **measured** from a real snapshot
+(SPY, 2026-09-10, post-close). The relative-value stage is measured too. Local
+volatility and the note are a **model** on top of it, with the assumptions listed
+in the section above.
 
 The market-making layer is **simulated**, because the CBOE feed is a snapshot
 with no history — there is no way to ask it what happened in the next five
@@ -162,8 +211,9 @@ penny lands in skew and vega is exactly zero.
 
 ```
 src/vsmm/          pricing, data, surface, signal, mm, viz
-tests/             190 tests; fixtures are a real trimmed snapshot, never the network
-scripts/           build_figures.py rebuilds every figure and parquet from data/raw
+tests/             198 tests; fixtures are a real trimmed snapshot, never the network
+scripts/           build_figures.py rebuilds every figure and parquet from data/raw;
+                   price_note.py prints every number in the note section
 dashboard/         streamlit app
 reports/figures/   11 figures (gitignored; regenerate with the script)
 data/raw/          the committed snapshot everything is calibrated to

@@ -1,5 +1,12 @@
-"""Option pricing engines: analytic, lattice, and Monte Carlo."""
+"""Option pricing engines: analytic, lattice, Monte Carlo, and PDE."""
 
+from .autocallable import (
+    Autocallable,
+    fair_coupon,
+    mc_autocallable,
+    pde_autocallable,
+    reprice_vanillas,
+)
 from .black_scholes import (
     Greeks,
     black_greeks,
@@ -30,4 +37,5 @@ __all__ = [
     "binomial_price", "binomial_greeks", "binomial_chain", "early_exercise_premium",
     "implied_vol", "implied_vol_brent", "no_arb_bounds", "IVDiagnostics",
     "MCResult", "mc_european", "mc_american_lsm", "mc_asian", "geometric_asian_price",
+    "Autocallable", "mc_autocallable", "pde_autocallable", "fair_coupon", "reprice_vanillas",
 ]
