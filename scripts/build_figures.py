@@ -38,7 +38,7 @@ from vsmm.viz.mm_plots import (                    # noqa: E402
     plot_inventory_path,
     plot_pnl_attribution,
 )
-from vsmm.surface.svi import fit_svi_surface        # noqa: E402
+from vsmm.surface.svi import butterfly_violations, fit_svi_surface  # noqa: E402
 from vsmm.viz.signal_plots import plot_edge_funnel, plot_residual_decomposition  # noqa: E402
 from vsmm.viz.surface_plots import (                # noqa: E402
     plot_call_put_consistency,
@@ -82,6 +82,9 @@ def main(raw_path: Path = DEFAULT_RAW) -> None:
     bumped = sum(1 for p in fits.values() if p.calendar_bump > 0)
     print(f"  {len(fits)} expiries | rmse median {np.median(rmse):.3f}, max {rmse.max():.3f} "
           f"vol pts | butterfly violations {butterfly} | fallback level shifts {bumped}")
+    print(f"  expiries with a butterfly violation beyond the quoted strikes: "
+          f"{butterfly_violations(fits, table, 0.05)} within 0.05 log-moneyness, "
+          f"{butterfly_violations(fits, table, 0.5)} within 0.5")
 
     for name, fig in [
         ("01_smiles", plot_smiles(table, fits)),

@@ -9,8 +9,9 @@ Structure of the argument these tests make, in order:
   2. Durrleman's g really is the butterfly test.  It is checked against the
      risk-neutral density obtained an entirely different way -- finite
      differences of the call prices the smile itself generates.  If these two
-     ever disagree in sign, one of them is wrong, and the whole no-arbitrage
-     claim rests on g.
+     ever disagree in VALUE, one of them is wrong, and the whole no-arbitrage
+     claim rests on g.  An earlier version compared only signs, and passed
+     with one term of g four times too small.
   3. Arbitrage that is PRESENT is detected.  A clean surface proves nothing if
      the detector cannot fail; a hand-built violating slice is flagged.
   4. The calendar constraint delivers pointwise dominance, and the
@@ -29,7 +30,13 @@ import numpy as np
 import pytest
 
 from vsmm.pricing.black_scholes import black_price
-from vsmm.surface.svi import SVIParams, durrleman_g, fit_svi_slice, fit_svi_surface
+from vsmm.surface.svi import (
+    SVIParams,
+    butterfly_violations,
+    durrleman_g,
+    fit_svi_slice,
+    fit_svi_surface,
+)
 
 # A realistic equity-index slice: negative rho (puts bid over calls), modest
 # wings, six months out.
@@ -141,6 +148,21 @@ def test_durrleman_g_agrees_in_sign_with_the_finite_difference_density():
     resolved = np.abs(dens) > 0.01 * np.abs(dens).max()
     assert dens[resolved].min() > 0
     assert np.sign(dens[resolved]).min() == np.sign(g[resolved]).min()
+
+
+def test_durrleman_g_gives_the_right_density_not_just_the_right_sign():
+    """density(K) = g(k) * exp(-d2^2 / 2) / (K * sqrt(2 pi w))."""
+    F = 750.0
+    k, dens = _density_by_finite_difference(TRUTH, F=F)
+    w = TRUTH.total_var(k)
+    d2 = -k / np.sqrt(w) - np.sqrt(w) / 2
+    from_g = durrleman_g(TRUTH, k) * np.exp(-(d2**2) / 2) / (F * np.exp(k) * np.sqrt(2 * np.pi * w))
+
+    # np.gradient is one-sided at the grid's ends, so the outer points of a
+    # second difference mean nothing.  Everywhere else this agrees to ~1e-5.
+    resolved = dens > 0.01 * dens.max()
+    resolved[[0, 1, -2, -1]] = False
+    assert np.allclose(from_g[resolved], dens[resolved], rtol=1e-3)
 
 
 def _butterfly_cost(p: SVIParams, F=750.0, h_rel=0.01, k_lo=-0.4, k_hi=0.3, n=281):
@@ -323,6 +345,14 @@ def test_no_butterfly_arbitrage_on_the_real_surface(iv_table):
     offenders = {e: p.max_butterfly_violation for e, p in fits.items()
                  if p.max_butterfly_violation > 0}
     assert not offenders, f"butterfly violations: {offenders}"
+
+
+def test_violations_do_appear_beyond_the_quoted_strikes(iv_table):
+    """The limit of the claim above: the straight-line wings are not
+    arbitrage-free, and nothing here should say they are."""
+    fits = fit_svi_surface(iv_table)
+    assert butterfly_violations(fits, iv_table) == 0
+    assert butterfly_violations(fits, iv_table, beyond=0.5) > 0
 
 
 def test_real_surface_still_fits_the_market_closely(iv_table):

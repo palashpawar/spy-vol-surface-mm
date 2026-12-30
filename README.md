@@ -10,7 +10,7 @@ most of the findings are negative.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e .
-pytest -q                              # 188 tests
+pytest -q                              # 190 tests
 python scripts/build_figures.py        # ~2 min: every figure and parquet
 streamlit run dashboard/app.py         # interactive
 ```
@@ -25,7 +25,7 @@ you have to take on trust — rerun the script and check them.
 |---|---|
 | `vsmm.pricing` | Black-76/BSM with Greeks, CRR and Leisen-Reimer trees, Monte Carlo with control variates, a safeguarded-Newton IV solver |
 | `vsmm.data` | CBOE delayed-quote loader, Treasury CMT curve, explicit day-count conventions |
-| `vsmm.surface` | Forward extraction from put-call parity, quote filtering, arbitrage-free SVI fit |
+| `vsmm.surface` | Forward extraction from put-call parity, quote filtering, an SVI fit constrained against arbitrage |
 | `vsmm.signal` | Rich/cheap scoring, and the case against believing it |
 | `vsmm.mm` | Quoting, inventory, order flow, delta hedging, P&L attribution |
 | `vsmm.viz` | The charts in `reports/figures` |
@@ -34,8 +34,10 @@ you have to take on trust — rerun the script and check them.
 
 **The surface.** 13,296 raw quotes reduce to 4,535 usable ones. 32 expiries
 from 4 days to 2.3 years fit to a median 0.127 vol points, worst 0.326, with
-no butterfly arbitrage anywhere and no calendar arbitrage between any two
-strikes that are both listed.
+no butterfly arbitrage at any quoted strike and no calendar arbitrage between
+any two strikes that are both listed. Beyond the quotes the wings are straight
+lines and the claim stops: 14 expiries fail the butterfly test within 0.05
+log-moneyness of their last strike, and 27 within 0.5.
 
 **The forward.** Call and put implied vols agree to −0.0035 vol points near the
 money, which is the sharpest available evidence that everything downstream is
@@ -104,6 +106,15 @@ points), and repairing a wing violation by raising the whole curve makes the
 at-the-money fit pay for it (0.15 → 0.74). The floor is now a constraint inside
 the solve rather than a patch applied after it.
 
+**The butterfly test had a wrong constant.** One term of Durrleman's *g* was a
+quarter of its true size, because the 4 was squared along with the slope. The
+test compared only the *sign* of *g* with the density implied by option prices,
+and the sign was right. The value was typically 13% off on the test smile. No
+fitted number moved, because the fit never uses *g*, but this file claimed there
+was no butterfly arbitrage "anywhere", and that was false beyond the quotes. It
+showed up when a local volatility model, which divides by *g*, could not give
+back the option prices it was built from. The test now compares values.
+
 **Diagnostics that didn't reconcile.** The prep module promised every filtered
 quote was counted. The in-the-money twin gate silently dropped exactly half the
 chain — the largest category by far.
@@ -151,7 +162,7 @@ penny lands in skew and vega is exactly zero.
 
 ```
 src/vsmm/          pricing, data, surface, signal, mm, viz
-tests/             188 tests; fixtures are a real trimmed snapshot, never the network
+tests/             190 tests; fixtures are a real trimmed snapshot, never the network
 scripts/           build_figures.py rebuilds every figure and parquet from data/raw
 dashboard/         streamlit app
 reports/figures/   11 figures (gitignored; regenerate with the script)

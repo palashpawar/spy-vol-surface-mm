@@ -1,4 +1,4 @@
-"""SVI: a parametric volatility smile that cannot be arbitraged.
+"""SVI: a parametric volatility smile, constrained and checked for arbitrage.
 
 WHY NOT JUST FIT A SPLINE?
 --------------------------
@@ -35,7 +35,9 @@ Two distinct kinds, and they are easy to confuse:
 BUTTERFLY (within one expiry).  The density must be non-negative.  Checked
 exactly via Durrleman's function
 
-    g(k) = (1 - k*w'/(2w))^2 - (w'/4)^2 * (1/w + 1/4) + w''/2
+    g(k) = (1 - k*w'/(2w))^2 - (w'^2/4) * (1/w + 1/4) + w''/2
+
+(Gatheral & Jacquier 2014, eq. 2.1)
 
 which is proportional to the risk-neutral density; g(k) >= 0 everywhere is
 necessary and sufficient.  Two cheap NECESSARY conditions are imposed as
@@ -43,7 +45,8 @@ constraints during fitting, since they are linear in the parameters:
     * w(k) > 0 everywhere, i.e.  a + b*s*sqrt(1 - rho^2) >= 0
     * Lee's moment formula: total variance cannot grow faster than |k| in the
       wings, so the wing slopes b*(1 +/- rho) must both be <= 2.
-Then g(k) is verified on a grid after fitting, and reported.
+Then g(k) is verified over the quoted strikes after fitting, and reported.
+Beyond them the wings are straight lines with no data, and g does go negative.
 
 CALENDAR (across expiries).  Total variance must be non-decreasing in T at
 every fixed k: w(k, T1) <= w(k, T2) for T1 < T2.  Otherwise a calendar spread
@@ -58,7 +61,8 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import minimize
 
-__all__ = ["SVIParams", "fit_svi_slice", "fit_svi_surface", "durrleman_g"]
+__all__ = ["SVIParams", "fit_svi_slice", "fit_svi_surface", "durrleman_g", "density_factor",
+           "butterfly_violations"]
 
 
 @dataclass(frozen=True)
@@ -134,6 +138,16 @@ class SVIParams:
         return np.array([self.a, self.b, self.rho, self.m, self.s])
 
 
+def density_factor(k, w, dw, d2w):
+    """Durrleman's g from total variance and its first two k-derivatives.
+
+    Separate from `durrleman_g` because local volatility needs g for a smile
+    interpolated between two expiries, which is not itself an SVI slice.
+    """
+    w = np.maximum(w, 1e-12)
+    return (1.0 - k * dw / (2.0 * w)) ** 2 - dw**2 / 4.0 * (1.0 / w + 0.25) + d2w / 2.0
+
+
 def durrleman_g(p: SVIParams, k):
     """Durrleman's function.  g(k) >= 0 everywhere <=> no butterfly arbitrage.
 
@@ -143,11 +157,7 @@ def durrleman_g(p: SVIParams, k):
     it is the difference between a surface and a plausible-looking picture.
     """
     k = np.asarray(k, dtype=float)
-    w = p.total_var(k)
-    dw = p.d_total_var(k)
-    d2w = p.d2_total_var(k)
-    w = np.maximum(w, 1e-12)
-    return (1.0 - k * dw / (2.0 * w)) ** 2 - (dw / 4.0) ** 2 * (1.0 / w + 0.25) + d2w / 2.0
+    return density_factor(k, p.total_var(k), p.d_total_var(k), p.d2_total_var(k))
 
 
 def _initial_guesses(k, w, T):
@@ -281,10 +291,11 @@ def _score(p: SVIParams, k, w, wt, converged: bool | None = None) -> SVIParams:
     resid_vol = np.sqrt(np.maximum(p.total_var(k), 0) / p.T) - np.sqrt(w / p.T)
     rmse_vol = float(np.sqrt(np.average(resid_vol**2, weights=wt)))
 
-    # Verify the exact butterfly condition on a grid wider than the data, so
-    # that a violation created by EXTRAPOLATION is caught too -- that is where
-    # it usually lives, and where the signal would otherwise trade it.
-    k_grid = np.linspace(float(np.min(k)) - 0.5, float(np.max(k)) + 0.5, 601)
+    # Verify the exact butterfly condition over the QUOTED strikes, the same
+    # range the calendar check uses.  Beyond them the wing is a straight line
+    # with no data behind it, and most expiries do violate there: see
+    # `butterfly_violations(fits, table, beyond=0.5)`.
+    k_grid = np.linspace(float(np.min(k)), float(np.max(k)), 601)
     violation = float(max(0.0, -np.min(durrleman_g(p, k_grid))))
 
     return SVIParams(
@@ -292,6 +303,16 @@ def _score(p: SVIParams, k, w, wt, converged: bool | None = None) -> SVIParams:
         rmse_vol, violation,
         p.converged if converged is None else converged,
         p.calendar_bump,
+    )
+
+
+def butterfly_violations(fits: dict, table, beyond: float = 0.0,
+                         k_col="log_moneyness") -> int:
+    """How many expiries have g < 0 within `beyond` of their quoted strikes."""
+    k = table.groupby("expiry")[k_col].agg(["min", "max"])
+    return sum(
+        durrleman_g(p, np.linspace(k.loc[e, "min"] - beyond, k.loc[e, "max"] + beyond, 1201)).min() < 0
+        for e, p in fits.items()
     )
 
 
