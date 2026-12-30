@@ -9,14 +9,14 @@ survives being checked. Most of the work here is throwing things away, and
 most of the findings are negative.
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e .
+python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 pytest -q                              # 190 tests
 python scripts/build_figures.py        # ~2 min: every figure and parquet
 streamlit run dashboard/app.py         # interactive
 ```
 
-Everything reproduces from a fresh clone. The snapshot the whole project is
-calibrated to is committed (776K gzipped), so the numbers below are not claims
+Everything reproduces from a fresh clone, with no network after the install. The
+option quotes (776K gzipped) and the Treasury yields are committed, so the numbers below are not claims
 you have to take on trust — rerun the script and check them.
 
 ## What it does

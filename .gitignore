@@ -9,6 +9,9 @@ data/processed/*
 # anyone who clones -- without it the repository documents results nobody else
 # can regenerate.
 !data/raw/cboe_spy_*.json.gz
+# The Treasury yields for the same date.  Without them a clone downloads whatever
+# the site serves that day, and fails with no network.
+!data/raw/treasury_yields_2026.csv
 !data/processed/.gitkeep
 .DS_Store
 reports/figures/*.png
