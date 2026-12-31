@@ -30,6 +30,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from vsmm.data.cboe import load_chain_json          # noqa: E402
 from vsmm.data.rates import load_treasury_curve     # noqa: E402
+from vsmm.surface.forward import imply_forward_curve  # noqa: E402
+from vsmm.surface.gamma_exposure import gamma_exposure  # noqa: E402
 from vsmm.surface.prep import call_put_iv_consistency, prepare_iv_table  # noqa: E402
 from vsmm.mm.simulator import adverse_selection_breakeven, simulate_session  # noqa: E402
 from vsmm.signal.relative_value import compute_signal, diagnose_signal  # noqa: E402
@@ -43,6 +45,7 @@ from vsmm.viz.signal_plots import plot_edge_funnel, plot_residual_decomposition 
 from vsmm.viz.surface_plots import (                # noqa: E402
     plot_call_put_consistency,
     plot_fit_residuals,
+    plot_gamma_exposure,
     plot_smiles,
     plot_surface_3d,
     plot_surface_heatmap,
@@ -72,7 +75,8 @@ def main(raw_path: Path = DEFAULT_RAW) -> None:
     snapshot = load_chain_json(raw_path)
     curve = load_treasury_curve(AS_OF)
 
-    table, diag = _timed("prepare_iv_table", prepare_iv_table, snapshot, curve)
+    forwards = _timed("imply_forward_curve", imply_forward_curve, snapshot, curve)
+    table, diag = _timed("prepare_iv_table", prepare_iv_table, snapshot, curve, forwards=forwards)
     print(f"  {diag}")
     table.to_parquet(PROCESSED / f"iv_table_{AS_OF}.parquet")
 
@@ -139,6 +143,18 @@ def main(raw_path: Path = DEFAULT_RAW) -> None:
           f"{d.iv_diff.median()*100:+.4f} vol pts")
     print(f"    below forward {below:+.3f} | above forward {above:+.3f}  "
           f"(one-sided = early exercise on ITM puts; antisymmetric = wrong forward)")
+
+    gex = _timed("gamma_exposure", gamma_exposure, snapshot, curve, forwards)
+    share = gex.by_expiry / gex.by_expiry.sum()
+    print(f"  net {gex.net / 1e9:+.2f} $bn per 1% move at {gex.spot:.2f} | flip {gex.flip:.1f} | "
+          f"call wall {gex.call_wall:.0f} | put wall {gex.put_wall:.0f}")
+    print(f"  {gex.oi_used:,.0f} open contracts used, {gex.oi_dropped:,.0f} dropped | "
+          f"nearest expiry {share.index[0]} is {share.iloc[0]:.1%} of gross exposure")
+    for call_share in (0.75, 0.5):
+        g = gamma_exposure(snapshot, curve, forwards, call_share)
+        print(f"  dealers long {call_share:.0%} of calls: net {g.net / 1e9:+.2f}, flip {g.flip:.1f}")
+    plot_gamma_exposure(gex).savefig(
+        FIGDIR / "12_gamma_exposure.png", dpi=144, bbox_inches="tight")
 
     print(f"\nwrote {len(list(FIGDIR.glob('*.png')))} figures to {FIGDIR.relative_to(ROOT)}")
 

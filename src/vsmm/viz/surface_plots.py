@@ -35,6 +35,7 @@ __all__ = [
     "plot_surface_3d",
     "plot_fit_residuals",
     "plot_call_put_consistency",
+    "plot_gamma_exposure",
 ]
 
 
@@ -368,4 +369,31 @@ def plot_call_put_consistency(consistency, ax=None):
     ax.set_title("Forward validation: call/put implied-vol agreement")
     _subtitle(ax, "Flat and centred on zero means the forward is right. A tilt across moneyness would mean a wrong forward faking a skew.")
     ax.legend(loc="upper right", ncols=3)
+    return fig
+
+
+def plot_gamma_exposure(gex, ax=None):
+    """Where the open contracts would make dealers trade, strike by strike."""
+    apply_style()
+    near = gex.by_strike.loc[0.90 * gex.spot:1.10 * gex.spot] / 1e9
+
+    fig, ax = (ax.figure, ax) if ax is not None else plt.subplots(figsize=(7.2, 4.0))
+    ax.bar(near.index, near["call"], width=0.85, color=BLUE, label="calls")
+    ax.bar(near.index, near["put"], width=0.85, color=ORANGE, label="puts")
+    ax.axhline(0.0, color=AXIS, lw=0.8)
+
+    top = near["call"].max() * 1.45
+    ax.set_ylim(near["put"].min() * 1.08, top)
+    ax.axvline(gex.spot, color=INK, lw=1.2)
+    ax.text(gex.spot - 1.5, top, f"SPY {gex.spot:.0f}", ha="right", va="top", fontsize=8, color=INK)
+    if np.isfinite(gex.flip):
+        ax.axvline(gex.flip, color=INK_SECONDARY, lw=1.2, ls=(0, (4, 3)))
+        ax.text(gex.flip + 1.5, top, f"flip {gex.flip:.0f}", ha="left", va="top",
+                fontsize=8, color=INK_SECONDARY)
+    ax.set_xlabel("strike")
+    ax.set_ylabel("$ billions per 1% move")
+    sign = "−" if gex.net < 0 else "+"
+    ax.set_title(f"Net gamma exposure: {sign}\\${abs(gex.net) / 1e9:.1f} billion per 1% move")
+    _subtitle(ax, "Assumes dealers are long every call and short every put, which no public data can confirm.")
+    ax.legend(loc="lower right")
     return fig

@@ -10,7 +10,7 @@ most of the findings are negative.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"
-pytest -q                              # 205 tests
+pytest -q                              # 214 tests
 python scripts/build_figures.py        # ~2 min: every figure and parquet
 python scripts/price_note.py           # ~1 min: the structured note
 streamlit run dashboard/app.py         # interactive
@@ -27,7 +27,7 @@ check them.
 |---|---|
 | `vsmm.pricing` | Black-76/BSM with Greeks, CRR and Leisen-Reimer trees, Monte Carlo with control variates, a safeguarded-Newton IV solver, an autocallable note by simulation and PDE |
 | `vsmm.data` | CBOE delayed-quote loader, Treasury CMT curve, explicit day-count conventions |
-| `vsmm.surface` | Forward extraction from put-call parity, quote filtering, an SVI fit constrained against arbitrage, local volatility |
+| `vsmm.surface` | Forward extraction from put-call parity, quote filtering, an SVI fit constrained against arbitrage, local volatility, gamma exposure |
 | `vsmm.signal` | Rich/cheap scoring, and the case against believing it |
 | `vsmm.mm` | Quoting, inventory, order flow, delta hedging, P&L attribution |
 | `vsmm.viz` | The charts in `reports/figures` |
@@ -106,14 +106,54 @@ What it is not:
 - Local vol matches today's smile and implies future smiles that are flatter than
   markets usually show. A desk would compare it with stochastic volatility.
 
+## Gamma exposure
+
+Dealers who hedge options have to trade SPY as it moves. Gamma exposure adds up
+how much, over every open contract. This is the evening of September 10, 2026,
+with SPY at $758.62:
+
+| | |
+|---|---|
+| Net exposure | −$12.8 billion per 1% move |
+| Flip, where the net crosses zero | $770 |
+| Strike with the most call exposure ("call wall") | $770 |
+| Strike with the most put exposure ("put wall") | $760 |
+
+Negative means dealers would sell as SPY falls and buy as it rises, which adds to
+the move.
+
+**The sign is an assumption.** The usual convention says dealers are long every
+call and short every put. No public data shows who holds what, and the flip
+depends on it:
+
+| Dealers are net long | Net exposure | Flip |
+|---|---|---|
+| **every call** | **−$12.8 billion** | **$770** |
+| 75% of calls | −$16.4 billion | $776 |
+| 50% of calls | −$20.0 billion | $787 |
+
+Three details each change the answer without looking wrong. The snapshot was taken
+at 10:31 PM, so that day's options had expired but were still listed with a gamma.
+The quotes froze at the close, so time has to run from 4 PM, not 10:31. And the
+next-day expiry, 16% of all the exposure, is too short for the parity fit, so its
+forward is carried from spot.
+
+What it is not:
+
+- A signal. One evening cannot show whether these levels predict anything.
+- Up to the minute. Open interest is a published count, and the feed doesn't say
+  whether it includes that day's trades.
+- A forecast of volatility. Each contract keeps its own implied vol as SPY moves.
+
 ## What is real and what is assumed
 
 This matters more than any result above, so it is stated in one place.
 
 Everything through the fitted surface is **measured** from a real snapshot
 (SPY, 2026-09-10, post-close). The relative-value stage is measured too. Local
-volatility and the note are a **model** on top of it, with the assumptions listed
-in the section above.
+volatility and the note are a **model** on top of it, and gamma exposure rests on
+a guess about who holds the options. Both sets of assumptions are listed in the
+sections above.
 
 The market-making layer is **simulated**, because the CBOE feed is a snapshot
 with no history — there is no way to ask it what happened in the next five
@@ -211,11 +251,11 @@ penny lands in skew and vega is exactly zero.
 
 ```
 src/vsmm/          pricing, data, surface, signal, mm, viz
-tests/             198 tests; fixtures are a real trimmed snapshot, never the network
+tests/             214 tests; fixtures are a real trimmed snapshot, never the network
 scripts/           build_figures.py rebuilds every figure and parquet from data/raw;
                    price_note.py prints every number in the note section
 dashboard/         streamlit app
-reports/figures/   11 figures (gitignored; regenerate with the script)
+reports/figures/   12 figures (gitignored; regenerate with the script)
 data/raw/          the committed snapshot everything is calibrated to
 ```
 
